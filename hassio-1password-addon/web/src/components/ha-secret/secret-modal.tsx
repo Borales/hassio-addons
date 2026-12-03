@@ -31,6 +31,24 @@ import { HASecretModalSave } from './secret-modal-save';
 
 export type ModalItem = OpItem & { vault?: { name: string } | null };
 
+/**
+ * Fields are loaded on demand: the item list doesn't carry their details.
+ * Falls back to the item as given when the request fails.
+ */
+const withFields = async (target: ModalItem): Promise<ModalItem> => {
+  try {
+    const result = target.vaultId
+      ? await fetchOpItemFields(target.id, target.vaultId)
+      : null;
+    if (result?.success && result.item) {
+      return { ...target, fields: result.item.fields, urls: result.item.urls };
+    }
+  } catch (error) {
+    console.error('Failed to fetch fields:', error);
+  }
+  return target;
+};
+
 type HASecretModalProps = {
   activeSecret: SecretRow;
   opItems: ModalItem[];
@@ -82,26 +100,10 @@ export const HASecretModal = ({
   // Results can shrink under the cursor
   const cursor = Math.min(activeIndex, results.length - 1);
 
-  // Fields are loaded on demand: the item list doesn't carry their details.
-  const loadFields = useCallback(
-    async (target: ModalItem, autoSelect: boolean) => {
-      const request = ++latestRequest.current;
-      let loaded = target;
-      try {
-        const result = target.vaultId
-          ? await fetchOpItemFields(target.id, target.vaultId)
-          : null;
-        if (result?.success && result.item) {
-          loaded = {
-            ...target,
-            fields: result.item.fields,
-            urls: result.item.urls
-          };
-        }
-      } catch (error) {
-        console.error('Failed to fetch fields:', error);
-      }
-
+  // State is only set once the request settles, and only for the latest one.
+  const loadFields = useCallback((target: ModalItem, autoSelect: boolean) => {
+    const request = ++latestRequest.current;
+    void withFields(target).then((loaded) => {
       if (request !== latestRequest.current) return;
 
       setItem(loaded);
@@ -112,13 +114,12 @@ export const HASecretModal = ({
           setSelectedRef(usable[0].reference as string);
         }
       }
-    },
-    []
-  );
+    });
+  }, []);
 
   useEffect(() => {
     if (startItem?.vaultId) {
-      void loadFields(startItem, !!broken);
+      loadFields(startItem, !!broken);
     }
     // Only for the item the dialog opened with; picks load their own fields.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,7 +129,7 @@ export const HASecretModal = ({
     setItem(picked);
     setSelectedRef(null);
     setIsLoadingFields(true);
-    void loadFields(picked, true);
+    loadFields(picked, true);
   };
 
   const changeItem = () => {

@@ -1,5 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { glob } from 'glob';
+import { glob, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { Logger, logger } from './logger';
 
@@ -23,7 +23,9 @@ export class SecretHelper {
    * 2. Secrets already defined in secrets.yaml (used by add-ons)
    */
   async scanForSecrets() {
-    const files = await glob(`${this.secretFolder}/**/*.yaml`);
+    const files = (
+      await Array.fromAsync(glob('**/*.yaml', { cwd: this.secretFolder }))
+    ).map((file) => join(this.secretFolder, file));
     const referencedSecrets = (
       await Promise.all(files.map((file) => this.searchForSecrets(file)))
     ).filter((s) => s);

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Dependency updates (1Password CLI 2.43.0, Node.js 24.23.0, Next.js 16.5, dotenv 18, oxlint 1.96)
+- Replaced the `glob` package with Node's built-in `fs.glob` for scanning the Home Assistant config folder for secrets; symlinked folders are no longer followed
+- Added tests for scanning the config folder for secrets
+- Reworked how the secret dialog loads item fields, with no change in behavior
+
 ## 0.4.0
 
 - Redesigned the web interface on daisyUI 5, with dark and light themes and a dedicated mobile layout
