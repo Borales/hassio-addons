@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0
+## 0.5.1
 
 - Dependency updates (1Password CLI 2.43.0, Node.js 24.23.0, Next.js 16.5, dotenv 18, oxlint 1.96)
 - Replaced the `glob` package with Node's built-in `fs.glob` for scanning the Home Assistant config folder for secrets; symlinked folders are no longer followed
