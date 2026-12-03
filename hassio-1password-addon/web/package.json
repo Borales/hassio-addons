@@ -50,7 +50,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "daisyui": "^5.8.2",
+    "daisyui": "^5.8.3",
     "happy-dom": "^21.0.4",
     "oxlint": "^1.96.0",
     "postcss": "^8.5.34",
