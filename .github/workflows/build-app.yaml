@@ -40,14 +40,17 @@ jobs:
           NAME: ${{ steps.info.outputs.name }}
           DESCRIPTION: ${{ steps.info.outputs.description }}
           URL: ${{ steps.info.outputs.url }}
+        # The info helper emits raw JSON values (strings keep their quotes); decode them here.
         run: |
-          echo "image_name=${IMAGE##*/}" >> "$GITHUB_OUTPUT"
-          echo "registry_prefix=${IMAGE%/*}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
-          echo "description=${DESCRIPTION}" >> "$GITHUB_OUTPUT"
-          if [[ -n "${URL}" && "${URL}" != "null" ]]; then
-            echo "url=${URL}" >> "$GITHUB_OUTPUT"
+          image=$(jq -r . <<< "${IMAGE}")
+          url=$(jq -r . <<< "${URL}")
+          echo "image_name=${image##*/}" >> "$GITHUB_OUTPUT"
+          echo "registry_prefix=${image%/*}" >> "$GITHUB_OUTPUT"
+          echo "version=$(jq -r . <<< "${VERSION}")" >> "$GITHUB_OUTPUT"
+          echo "name=$(jq -r . <<< "${NAME}")" >> "$GITHUB_OUTPUT"
+          echo "description=$(jq -r . <<< "${DESCRIPTION}")" >> "$GITHUB_OUTPUT"
+          if [[ -n "${url}" && "${url}" != "null" ]]; then
+            echo "url=${url}" >> "$GITHUB_OUTPUT"
           fi
 
       # A version is released once its tag exists; its images are then left untouched.
