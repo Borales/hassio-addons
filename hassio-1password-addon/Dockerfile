@@ -1,5 +1,3 @@
-ARG BUILD_FROM
-
 FROM node:24.23.0-alpine AS node
 FROM 1password/op:2.43.0 AS onepassword
 
@@ -26,7 +24,7 @@ COPY web/ ./
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN OP_DB_URL=1 pnpm build
 
-FROM ${BUILD_FROM}
+FROM ghcr.io/home-assistant/base:3.23
 
 COPY --from=node /usr/lib /usr/lib
 COPY --from=node /usr/local/share /usr/local/share
@@ -64,6 +62,12 @@ COPY --from=builder /build/.next/static ./.next/static
 COPY --from=builder /build/prisma ./prisma
 COPY web/prisma.config.ts ./
 COPY web/messages ./messages
+
+LABEL \
+  org.opencontainers.image.title="1Password for Home Assistant" \
+  org.opencontainers.image.description="Sync your secrets from 1password" \
+  org.opencontainers.image.source="https://github.com/Borales/hassio-addons" \
+  org.opencontainers.image.licenses="MIT License"
 
 EXPOSE $PORT
 CMD ["/run.sh"]

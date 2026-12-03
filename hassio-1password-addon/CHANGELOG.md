@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- The app image moved to `ghcr.io/borales/hassio-1password`, a single multi-arch image (previously `ghcr.io/borales/hassio-1password-{arch}`); updating pulls it under the new name automatically
+- aarch64 images are now built natively instead of under emulation, so a release no longer stalls on that architecture
+- Images are now signed with Cosign
+
 ## 0.5.1
 
 - Dependency updates (1Password CLI 2.43.0, Node.js 24.23.0, Next.js 16.5, dotenv 18, oxlint 1.96)

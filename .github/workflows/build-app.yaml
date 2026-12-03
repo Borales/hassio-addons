@@ -1,0 +1,215 @@
+name: Build app
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    outputs:
+      architectures: ${{ steps.info.outputs.architectures }}
+      build_matrix: ${{ steps.matrix.outputs.matrix }}
+      image_name: ${{ steps.normalize.outputs.image_name }}
+      name: ${{ steps.normalize.outputs.name }}
+      description: ${{ steps.normalize.outputs.description }}
+      url: ${{ steps.normalize.outputs.url }}
+      registry_prefix: ${{ steps.normalize.outputs.registry_prefix }}
+      version: ${{ steps.normalize.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      released: ${{ steps.release.outputs.released }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Get app information
+        id: info
+        uses: home-assistant/actions/helpers/info@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+        with:
+          path: "./${{ inputs.app }}"
+
+      - name: Normalize app information
+        id: normalize
+        env:
+          IMAGE: ${{ steps.info.outputs.image }}
+          VERSION: ${{ steps.info.outputs.version }}
+          NAME: ${{ steps.info.outputs.name }}
+          DESCRIPTION: ${{ steps.info.outputs.description }}
+          URL: ${{ steps.info.outputs.url }}
+        run: |
+          echo "image_name=${IMAGE##*/}" >> "$GITHUB_OUTPUT"
+          echo "registry_prefix=${IMAGE%/*}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "description=${DESCRIPTION}" >> "$GITHUB_OUTPUT"
+          if [[ -n "${URL}" && "${URL}" != "null" ]]; then
+            echo "url=${URL}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A version is released once its tag exists; its images are then left untouched.
+      - name: Check release state
+        id: release
+        env:
+          TAG: ${{ inputs.app }}/${{ steps.normalize.outputs.version }}
+          VERSION: ${{ steps.normalize.outputs.version }}
+          CHANGELOG: ${{ inputs.app }}/CHANGELOG.md
+        run: |
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/${TAG}" > /dev/null || status=$?
+          if [[ ${status} -eq 0 ]]; then
+            echo "::notice::${TAG} is already released, skipping the build. Bump the version to release again."
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [[ ${status} -ne 2 ]]; then
+            echo "::error::Could not check whether ${TAG} exists (git ls-remote exit ${status})"
+            exit 1
+          fi
+          echo "released=false" >> "$GITHUB_OUTPUT"
+
+          # Fail before building, not after pushing images, when the release notes are missing.
+          if ! grep -qxF "## ${VERSION}" "${CHANGELOG}"; then
+            echo "::error file=${CHANGELOG}::Add a '## ${VERSION}' section to ${CHANGELOG} before releasing"
+            exit 1
+          fi
+
+      - name: Prepare build matrix
+        id: matrix
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@2026.09.0
+        with:
+          architectures: ${{ steps.info.outputs.architectures }}
+          image-name: ${{ steps.normalize.outputs.image_name }}
+          registry-prefix: ${{ steps.normalize.outputs.registry_prefix }}
+
+  build:
+    name: Build ${{ matrix.arch }} image
+    needs: prepare
+    if: needs.prepare.outputs.released == 'false'
+    # Native runner per arch (ubuntu-24.04 / ubuntu-24.04-arm), no QEMU
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write # Cosign signing (OIDC token)
+      packages: write # Push images to GHCR
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.build_matrix) }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        uses: home-assistant/builder/actions/build-image@2026.09.0
+        with:
+          arch: ${{ matrix.arch }}
+          container-registry-password: ${{ secrets.GITHUB_TOKEN }}
+          context: "./${{ inputs.app }}"
+          image: ${{ matrix.image }}
+          image-tags: |
+            ${{ needs.prepare.outputs.version }}
+            latest
+          labels: |
+            io.hass.type=app
+            io.hass.name=${{ needs.prepare.outputs.name }}
+            io.hass.description=${{ needs.prepare.outputs.description }}
+            ${{ needs.prepare.outputs.url && format('io.hass.url={0}', needs.prepare.outputs.url) || '' }}
+          push: "true"
+          version: ${{ needs.prepare.outputs.version }}
+
+  manifest:
+    name: Publish multi-arch manifest
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Cosign signing (OIDC token)
+      packages: write # Push the manifest to GHCR
+    steps:
+      - name: Publish multi-arch manifest
+        uses: home-assistant/builder/actions/publish-multi-arch-manifest@2026.09.0
+        with:
+          architectures: ${{ needs.prepare.outputs.architectures }}
+          container-registry-password: ${{ secrets.GITHUB_TOKEN }}
+          image-name: ${{ needs.prepare.outputs.image_name }}
+          image-tags: |
+            ${{ needs.prepare.outputs.version }}
+            latest
+          registry-prefix: ${{ needs.prepare.outputs.registry_prefix }}
+
+  release:
+    name: Tag and release
+    needs: [prepare, manifest]
+    runs-on: ubuntu-latest
+    # Holds the tag signing key; restrict this environment to the main branch.
+    environment: release
+    permissions:
+      contents: write # Push the tag and create the release
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      IMAGE: ${{ needs.prepare.outputs.registry_prefix }}/${{ needs.prepare.outputs.image_name }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      # The manifest's signature covers the digests of every per-arch image it lists.
+      - name: Verify image signature
+        uses: home-assistant/builder/actions/cosign-verify@2026.09.0
+        with:
+          image: ${{ env.IMAGE }}:${{ env.VERSION }}
+          cosign-identity: ^https://github\.com/${{ github.repository }}/\.github/workflows/build-app\.yaml@${{ github.ref }}$
+
+      - name: Extract release notes
+        env:
+          CHANGELOG: ${{ inputs.app }}/CHANGELOG.md
+        run: |
+          awk -v heading="## ${VERSION}" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' "${CHANGELOG}" > "${RUNNER_TEMP}/notes.md"
+          if ! grep -q '[^[:space:]]' "${RUNNER_TEMP}/notes.md"; then
+            echo "::error file=${CHANGELOG}::The '## ${VERSION}' section is empty"
+            exit 1
+          fi
+          cat "${RUNNER_TEMP}/notes.md"
+
+      - name: Create signed tag
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          TAGGER_NAME: ${{ vars.RELEASE_TAGGER_NAME }}
+          TAGGER_EMAIL: ${{ vars.RELEASE_TAGGER_EMAIL }}
+        run: |
+          if [[ -z "${SIGNING_KEY}" || -z "${TAGGER_NAME}" || -z "${TAGGER_EMAIL}" ]]; then
+            echo "::error::Set the RELEASE_SIGNING_KEY secret and the RELEASE_TAGGER_NAME / RELEASE_TAGGER_EMAIL variables"
+            exit 1
+          fi
+
+          key_file="${RUNNER_TEMP}/release_signing_key"
+          trap 'rm -f "${key_file}"' EXIT
+          (umask 077 && printf '%s\n' "${SIGNING_KEY}" > "${key_file}")
+
+          # GitHub shows the tag as Verified when the key is a signing key on the
+          # account that owns TAGGER_EMAIL.
+          git config user.name "${TAGGER_NAME}"
+          git config user.email "${TAGGER_EMAIL}"
+          git config gpg.format ssh
+          git config user.signingkey "${key_file}"
+
+          git tag -s "${TAG}" -m "Release ${TAG}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${TAG}"
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ needs.prepare.outputs.name }} - ${{ needs.prepare.outputs.version }}
+        run: gh release create "${TAG}" --verify-tag --title "${TITLE}" --notes-file "${RUNNER_TEMP}/notes.md"

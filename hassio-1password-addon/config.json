@@ -1,6 +1,6 @@
 {
   "name": "1password Secrets Storage",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "slug": "hassio_1password_secrets_storage",
   "description": "Sync your secrets from 1password",
   "arch": [
@@ -37,5 +37,5 @@
   "panel_title": "1password",
   "ingress": true,
   "ingress_port": 8000,
-  "image": "ghcr.io/borales/hassio-1password-{arch}"
+  "image": "ghcr.io/borales/hassio-1password"
 }
