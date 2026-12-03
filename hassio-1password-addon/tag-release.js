@@ -1,6 +1,7 @@
-// A script to tag a release of the addon.
-// It will update the version in the config.json and package.json files,
-// create a new git tag, and push the changes to the remote repository.
+// A script to start a release of the addon.
+// It updates the version in the config.json and package.json files, commits
+// and pushes the change. CI then builds and pushes the images and, once their
+// signature verifies, creates the signed tag and the GitHub release.
 
 import { readFileSync, writeFileSync } from "fs";
 import { execSync } from "child_process";
@@ -48,16 +49,13 @@ try {
   execSync(`git commit -m "Release ${tag}"`);
   console.log(`Committed release ${tag}`);
 
-  // Create git tag
-  execSync(`git tag -s ${tag} -m "Release ${tag}"`);
-  console.log(`Created git tag ${tag}`);
-
-  // Push changes and tag
+  // Push changes; CI creates the tag after a successful build
   execSync(`git push`);
-  execSync(`git push --tags`);
-  console.log("Pushed changes and tag to remote repository");
+  console.log("Pushed changes to remote repository");
 
-  console.log(`\n✅ Release ${tag} tagged successfully!`);
+  console.log(
+    `\n✅ Release ${tag} pushed. CI tags and releases it after a successful build.`,
+  );
 } catch (error) {
   console.error(`❌ Error: ${error.message}`);
   process.exit(1);
