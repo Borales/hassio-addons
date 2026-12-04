@@ -27,7 +27,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "@prisma/adapter-better-sqlite3": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "better-sqlite3": "^12.11.1",
     "dotenv": "^18.0.10",
     "home-assistant-js-websocket": "^9.9.0",
