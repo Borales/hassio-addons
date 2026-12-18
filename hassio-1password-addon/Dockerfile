@@ -1,5 +1,5 @@
 FROM node:24.24.0-alpine AS node
-FROM 1password/op:2.43.0 AS onepassword
+FROM 1password/op:2.44.0 AS onepassword
 
 # Builder stage - build Next.js app with native modules for Alpine
 FROM node:24.24.0-alpine AS builder
