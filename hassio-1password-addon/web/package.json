@@ -52,7 +52,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "daisyui": "^5.8.3",
     "happy-dom": "^21.0.4",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "postcss": "^8.5.35",
     "prettier": "^3.10.3",
     "prettier-plugin-package": "^2.0.0",
