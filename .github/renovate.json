@@ -12,6 +12,11 @@
       "description": "Stay on Prisma 7",
       "matchPackageNames": ["prisma", "@prisma/**"],
       "allowedVersions": "<8"
+    },
+    {
+      "description": "@prisma/adapter-better-sqlite3 7.x requires better-sqlite3 ^12",
+      "matchPackageNames": ["better-sqlite3"],
+      "allowedVersions": "<13"
     }
   ]
 }
