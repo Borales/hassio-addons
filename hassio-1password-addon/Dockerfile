@@ -24,7 +24,7 @@ COPY web/ ./
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN OP_DB_URL=1 pnpm build
 
-FROM ghcr.io/home-assistant/base:3.24
+FROM ghcr.io/home-assistant/base:3.25
 
 COPY --from=node /usr/lib /usr/lib
 COPY --from=node /usr/local/share /usr/local/share
