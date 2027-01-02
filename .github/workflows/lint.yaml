@@ -52,6 +52,6 @@ jobs:
         working-directory: "./${{ matrix.path }}/web"
 
       - name: Run Home Assistant Add-on Lint
-        uses: frenck/action-addon-linter@v2.21
+        uses: frenck/action-app-linter@v3.0.0
         with:
           path: "./${{ matrix.path }}"
